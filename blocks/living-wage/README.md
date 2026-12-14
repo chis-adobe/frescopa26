@@ -7,45 +7,52 @@ runs as an on-page EDS block, an iframe widget, a JS widget, and an LLM tool.
 
 | File | Purpose |
 | --- | --- |
-| `blocks/living-wage/living-wage.js` | Block `decorate()`, plus the `window.FrescopaLivingWage` API |
+| `blocks/living-wage/living-wage.js` | Block `decorate(block, bridge)`, plus the `window.FrescopaLivingWage` API |
 | `blocks/living-wage/living-wage.css` | Styles (brand tokens from `styles/brand.css`) |
-| `blocks/living-wage/living-wage-data.js` | DOM-free data layer: load, match, tool result. Runs in the browser or in Node 18+ |
+| `blocks/living-wage/living-wage-data.js` | DOM-free data layer: load structured content, match, tool result. Runs in the browser or in Node 18+ |
 | `blocks/living-wage/embed.html` | Standalone iframe page |
-| `data/living-wage.json` | Dataset (canonical schema). **Placeholder values today** |
+| `helix-query.yaml` → `living-wage-origins` | Index that lists the origin entries (`/living-wage-origins-index.json`) |
 | `data/get_frescopa_living_wage.tool.json` | OpenAI-style function definition for LLM apps |
 
-No figures are hardcoded. Edit `data/living-wage.json` (or the authored table) to
-replace the placeholders. The "Approximate — pending verified figure" tag shows for
-every origin where `livingWage.verified` is `false`. Set it to `true` once you
-publish the exact GLWC benchmark.
+No figures are in the code. Authors edit the data as **structured content** in
+Document Authoring. The "Approximate — pending verified figure" tag shows for every
+origin whose **Verified figure** box is unticked.
 
-## Data source and fallback
+## Data: structured content in Document Authoring
 
-1. The block loads `/data/living-wage.json` first. It resolves next to the code, so
-   it also works when the widget is embedded on another site.
-2. If that file is missing or empty, it uses the **authored block table**.
+Everything lives in the `/living-wage-origins/` folder of `chis-adobe/frescopa`.
+The org config maps that folder to the form editor (`editor.path`).
 
-### Authored table (Document Authoring)
+| Entry | Schema | Holds |
+| --- | --- | --- |
+| `/living-wage-origins/<origin-id>`, e.g. `colombia-huila` | `living-wage-origin` | Country, region, display order, living-wage benchmark (monthly USD, verified, source), what Fréscopa buys (volume, price paid, market reference, premium, farmers, % traced) and the farmer benefits list |
+| `/living-wage-origins/settings` | `living-wage-settings` | Benchmark standard and "aligned to" wording, currency, "last updated" date, and the message for locations Fréscopa doesn't source from |
 
-The first row of the table is the block name `Living Wage`. Next comes a header row.
-Columns are matched by header text, so their order doesn't matter. After that, add
-one row per origin:
+The schemas are in `/.da/forms/schemas/` and are managed in the Schema Editor
+(https://da.live/apps/schema).
 
-| Living Wage | | | | | | | | | | | |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Country | Region | Living wage (USD/month) | Living wage source | Verified | Green coffee (kg/year) | Price paid (USD/kg) | Market reference (USD/kg) | Premium (%) | Farmers in program | Traced to farm (%) | Benefits |
-| Colombia | Huila (rural coffee zone) | 365 | GLWC rural Colombia benchmark (approximate — replace with exact report value) | no | 185000 | 5.80 | 4.60 | 26 | 420 | 100 | • bullet list, one benefit per item |
+**Editing**
+- To change figures, open the entry, edit the form, then **Preview** and **Publish**.
+- To add an origin, create a new document in the folder with the
+  `living-wage-origin` schema, then preview and publish it. The entry's file name
+  becomes the origin's id, used in `?location=`.
+- **Display order** sorts the origin chips, lowest number first.
+- If you leave **Premium vs. market** empty, it is calculated from the two prices.
 
-Optional two-cell rows:
+**How the block reads it**
+1. `/living-wage-origins-index.json` lists the published entries. It is built from
+   `helix-query.yaml` when entries are previewed or published.
+2. Each entry is fetched as JSON from the structured content delivery service:
+   `https://da-sc.adobeaem.workers.dev/<preview|live>/chis-adobe/frescopa/living-wage-origins/<id>`.
+   The service is CORS-enabled.
+3. Code served from `*.aem.page` reads the preview tier, and `*.aem.live` reads the
+   live tier. Localhost reads `main--frescopa--chis-adobe` preview.
 
-- `Data source` | link to a different JSON file with the same schema
-- `Unknown location message` | text shown when no origin matches
-
-If you leave `Premium (%)` empty, it is calculated from the price paid and the
-market reference price.
-
-The `/sustainability/living-wage` page already includes this table, seeded with all
-five origins. To create it in Document Authoring, copy the block from that page.
+The living-wage page and the widget page both use an empty `Living Wage` block, so
+the data exists in one place only. An authored block table is still supported as a
+fallback when the structured content can't be loaded. Optional rows: a header row
+plus one row per origin, `Data source` | URL of a JSON file in the canonical schema,
+and `Unknown location message` | text.
 
 ## Interaction
 
@@ -62,7 +69,7 @@ five origins. To create it in Document Authoring, copy the block from that page.
 ### LLM app (`aem-embed`): recommended
 
 The widget page `/widgets/living-wage` holds only the block, with no table, so it
-reads `/data/living-wage.json`. Point the LLM app's embed at it:
+reads the structured content entries. Point the LLM app's embed at it:
 
 ```html
 <aem-embed url="https://main--frescopa--chis-adobe.aem.live/widgets/living-wage"></aem-embed>
@@ -81,7 +88,7 @@ reads `/data/living-wage.json`. Point the LLM app's embed at it:
 The widget page doesn't use a fragment on purpose. Inside `aem-embed`, a fragment
 would load its content from the LLM host's address and wouldn't get the bridge. The
 widget page and `/sustainability/living-wage` already share their data through
-`/data/living-wage.json`.
+the structured content entries.
 
 **Don't link to `/widgets/living-wage` from site pages.** `scripts.js` turns any
 link containing `/widgets/` into the code-based `widget` block, which would break
@@ -122,13 +129,14 @@ that link. Embedding it with `aem-embed` or an iframe is fine.
 </script>
 ```
 
-`render(el, { location, dataUrl, data })`: `data` takes a dataset object you have
-already loaded. `dataUrl` points the widget at a different JSON file. The block's CSS
+`render(el, { location, data, dataUrl, org, site, env })`: `data` takes a dataset
+object you have already loaded, `dataUrl` points the widget at a JSON file in the
+canonical schema, and `org`/`site`/`env` read another site's structured content. The block's CSS
 is injected automatically. The fonts and brand tokens come from `styles/styles.css`,
 so include that stylesheet as well if the host page doesn't have Fréscopa styles.
 
-Importing the module from another origin needs CORS on the Fréscopa host. If the
-browser blocks the import, use the iframe instead.
+The site's headers configuration sends `access-control-allow-origin: *`, so pages,
+code and the index can be loaded from other origins (needed inside LLM hosts).
 
 ## LLM tool: `get_frescopa_living_wage`
 
@@ -144,10 +152,15 @@ Resolve the call against the same dataset with the shared data layer:
 import { loadDataset, toToolResult } from 'https://main--frescopa--chis-adobe.aem.live/blocks/living-wage/living-wage-data.js';
 
 async function get_frescopa_living_wage({ location }) {
-  const dataset = await loadDataset('https://main--frescopa--chis-adobe.aem.live/data/living-wage.json');
+  // reads the live structured content; pass { env: 'preview' } to read preview
+  const dataset = await loadDataset();
   return toToolResult(dataset, location);
 }
 ```
+
+If you copy `living-wage-data.js` into your own server instead of importing it
+from the site, it reads `chis-adobe/frescopa` live by default. Pass
+`{ org, site, env }` to read another site or tier.
 
 A matching origin returns `{ found: true, location, livingWage, frescopaSourcing,
 benefits, lastUpdated, widgetUrl }`. Anything else returns `{ found: false, message,
