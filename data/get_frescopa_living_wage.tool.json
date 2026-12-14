@@ -1,0 +1,79 @@
+{
+  "type": "function",
+  "function": {
+    "name": "get_frescopa_living_wage",
+    "description": "Look up Fréscopa's living-wage data for a coffee-origin location. Returns three data points for the matching origin: (1) the regional living-wage benchmark (Anker Methodology / Global Living Wage Coalition, aligned to the ILO living-wage definition), (2) how much green coffee Fréscopa buys there and the price it pays versus the market reference, and (3) the benefits Fréscopa provides farmers there. Matching is case-insensitive and partial against country and growing region. If the location is not a Fréscopa origin, found is false and availableOrigins lists the origins that exist. When livingWage.verified is false, present the benchmark as approximate (pending a verified figure). Do not claim figures that are not in the result.",
+    "strict": true,
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "location": {
+          "type": "string",
+          "description": "Country or coffee-growing region the user asked about, e.g. \"Colombia\", \"Sidama\", \"Cerrado Mineiro\" or an origin id such as \"vietnam-dak-lak\"."
+        }
+      },
+      "required": ["location"],
+      "additionalProperties": false
+    }
+  },
+  "x-frescopa": {
+    "dataUrl": "https://main--frescopa--chis-adobe.aem.live/data/living-wage.json",
+    "resolverModule": "https://main--frescopa--chis-adobe.aem.live/blocks/living-wage/living-wage-data.js",
+    "resolverFunction": "toToolResult(dataset, location)",
+    "widgetUrl": "https://main--frescopa--chis-adobe.aem.live/blocks/living-wage/embed.html?location={id}",
+    "returns": {
+      "type": "object",
+      "required": ["found", "query"],
+      "properties": {
+        "found": { "type": "boolean", "description": "True when the location matched a Fréscopa origin." },
+        "query": { "type": "string" },
+        "message": { "type": "string", "description": "Only when found is false: the unknown-location message to show the user." },
+        "availableOrigins": {
+          "type": "array",
+          "description": "Only when found is false: the origins Fréscopa sources from.",
+          "items": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "country": { "type": "string" }, "region": { "type": "string" } }
+          }
+        },
+        "location": {
+          "type": "object",
+          "properties": { "id": { "type": "string" }, "country": { "type": "string" }, "region": { "type": "string" } }
+        },
+        "livingWage": {
+          "type": "object",
+          "description": "Data point 1: the living-wage benchmark.",
+          "properties": {
+            "monthlyUsd": { "type": ["number", "null"] },
+            "currency": { "type": "string" },
+            "benchmarkStandard": { "type": "string" },
+            "alignedTo": { "type": "string" },
+            "source": { "type": "string" },
+            "verified": { "type": "boolean", "description": "False means approximate, pending a verified figure." }
+          }
+        },
+        "frescopaSourcing": {
+          "type": "object",
+          "description": "Data point 2: what Fréscopa buys at this origin and the price it pays.",
+          "properties": {
+            "annualGreenCoffeeKg": { "type": ["number", "null"] },
+            "annualGreenCoffeeTonnes": { "type": ["number", "null"] },
+            "pricePaidUsdPerKg": { "type": ["number", "null"] },
+            "marketReferenceUsdPerKg": { "type": ["number", "null"] },
+            "premiumPct": { "type": ["number", "null"] },
+            "farmersInProgram": { "type": ["number", "null"] },
+            "pctTracedToFarm": { "type": ["number", "null"] }
+          }
+        },
+        "benefits": {
+          "type": "array",
+          "description": "Data point 3: benefits Fréscopa provides farmers at this origin.",
+          "items": { "type": "string" }
+        },
+        "dataStatus": { "type": ["string", "null"] },
+        "lastUpdated": { "type": ["string", "null"] },
+        "widgetUrl": { "type": "string", "description": "Embeddable widget (iframe) pre-selected on this origin." }
+      }
+    }
+  }
+}

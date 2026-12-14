@@ -1,0 +1,547 @@
+/* Block: living-wage -- interactive "Living Wage Explorer".
+ * Built on the Fréscopa brand tokens (styles/brand.css): warm charcoal/burgundy
+ * grounds, terracotta accents and amber highlights as used by hero and stats-row.
+ * Also styles the standalone widget (.living-wage-embedded). */
+
+.living-wage {
+  --lw-radius: var(--r-lg);
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  font-family: var(--font-body);
+  color: var(--ink);
+}
+
+.living-wage *,
+.living-wage *::before,
+.living-wage *::after {
+  box-sizing: border-box;
+}
+
+.living-wage p {
+  margin: 0;
+}
+
+.living-wage-loading {
+  color: var(--ink-soft);
+}
+
+/* ---------- controls ---------- */
+
+.living-wage .living-wage-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: var(--lw-radius);
+  background-color: var(--paper-2);
+}
+
+.living-wage .living-wage-search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.living-wage .living-wage-label {
+  font-family: var(--font-display);
+  font-size: var(--fs-h4);
+  font-weight: 700;
+  line-height: var(--lh-snug);
+  letter-spacing: var(--tracking-tight);
+  color: var(--burgundy);
+}
+
+.living-wage .living-wage-search-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.living-wage .living-wage-combobox {
+  position: relative;
+  flex: 1;
+}
+
+.living-wage .living-wage-combobox input {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.75em 1.2em;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background-color: var(--paper);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  transition: border-color var(--dur-1) var(--ease-quint), box-shadow var(--dur-1) var(--ease-quint);
+}
+
+.living-wage .living-wage-combobox input::placeholder {
+  color: var(--ink-soft);
+  opacity: 0.8;
+}
+
+.living-wage .living-wage-combobox input:focus-visible {
+  outline: none;
+  border-color: var(--terracotta);
+  box-shadow: 0 0 0 3px var(--terracotta-fill);
+}
+
+.living-wage .living-wage-submit {
+  min-height: 3rem;
+}
+
+.living-wage .living-wage-hint {
+  font-size: var(--body-font-size-xs);
+  color: var(--ink-soft);
+}
+
+/* type-ahead list */
+.living-wage .living-wage-listbox {
+  position: absolute;
+  z-index: 5;
+  inset: calc(100% + 6px) 0 auto;
+  max-height: 18rem;
+  margin: 0;
+  padding: var(--space-3xs);
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background-color: var(--paper);
+  box-shadow: var(--shadow-md);
+}
+
+.living-wage .living-wage-listbox[hidden] {
+  display: none;
+}
+
+.living-wage .living-wage-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-sm);
+  padding: 0.6em 0.9em;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+.living-wage .living-wage-option:hover,
+.living-wage .living-wage-option[aria-selected="true"] {
+  background-color: var(--terracotta-fill);
+}
+
+.living-wage .living-wage-option-country {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.living-wage .living-wage-option-region {
+  font-size: var(--body-font-size-xs);
+  color: var(--ink-soft);
+}
+
+/* origin chips */
+.living-wage .living-wage-origins {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2xs);
+}
+
+.living-wage .living-wage-chip {
+  min-height: 2.5rem;
+  padding: 0.45em 1.1em;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background-color: var(--paper);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-quint), border-color var(--dur-1) var(--ease-quint), color var(--dur-1) var(--ease-quint);
+}
+
+.living-wage .living-wage-chip:hover {
+  border-color: var(--terracotta);
+  color: var(--terracotta-deep);
+}
+
+.living-wage .living-wage-chip[aria-pressed="true"] {
+  border-color: var(--terracotta);
+  background-color: var(--terracotta);
+  color: var(--cream);
+}
+
+.living-wage .living-wage-chip:focus-visible,
+.living-wage .living-wage-submit:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* screen-reader-only live region */
+.living-wage .living-wage-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- results ---------- */
+
+.living-wage .living-wage-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  animation: living-wage-in var(--dur-2) var(--ease-expo);
+}
+
+@keyframes living-wage-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.living-wage .living-wage-eyebrow {
+  font-size: var(--fs-eyebrow);
+  font-weight: 600;
+  letter-spacing: var(--tracking-eyebrow);
+  text-transform: uppercase;
+  color: var(--terracotta-deep);
+}
+
+.living-wage .living-wage-result-head h3 {
+  margin: 0.2em 0 0;
+  font-size: var(--fs-h3);
+  color: var(--burgundy);
+}
+
+.living-wage .living-wage-result-head h3:focus {
+  outline: none;
+}
+
+.living-wage .living-wage-result-head h3:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+  border-radius: var(--r-sm);
+}
+
+.living-wage .living-wage-result-region {
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.living-wage .living-wage-cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-sm);
+}
+
+.living-wage .living-wage-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: var(--lw-radius);
+  background-color: var(--paper);
+  box-shadow: var(--shadow-sm);
+}
+
+.living-wage .living-wage-card-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+  margin: 0;
+  font-size: var(--fs-body-lg);
+  color: var(--burgundy);
+}
+
+.living-wage .living-wage-card-index {
+  font-size: var(--fs-eyebrow);
+  font-weight: 700;
+  letter-spacing: var(--tracking-eyebrow);
+  color: var(--terracotta);
+}
+
+.living-wage .living-wage-card-label {
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+/* card 1: living-wage benchmark -- warm dark ground like the hero */
+.living-wage .living-wage-card-benchmark {
+  border-color: transparent;
+  background:
+    radial-gradient(120% 90% at 100% 0%, oklch(60.5% 0.116 44deg / 28%) 0%, transparent 60%),
+    var(--charcoal);
+  color: var(--cream);
+}
+
+.living-wage .living-wage-card-benchmark .living-wage-card-title {
+  color: var(--cream);
+}
+
+.living-wage .living-wage-card-benchmark .living-wage-card-index {
+  color: var(--amber);
+}
+
+.living-wage .living-wage-card-benchmark .living-wage-card-label {
+  color: var(--cream-soft);
+}
+
+.living-wage .living-wage-figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4em;
+}
+
+.living-wage .living-wage-figure-value {
+  font-family: var(--font-display);
+  font-size: clamp(3rem, 2.2rem + 3vw, 4.4rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: var(--tracking-tight);
+  color: var(--amber);
+}
+
+.living-wage .living-wage-figure-unit {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cream);
+}
+
+.living-wage .living-wage-tag {
+  align-self: flex-start;
+  padding: 0.3em 0.8em;
+  border-radius: var(--r-pill);
+  background-color: var(--amber-soft);
+  color: var(--charcoal);
+  font-size: var(--fs-eyebrow);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.living-wage .living-wage-source {
+  margin-top: auto;
+  padding-top: var(--space-xs);
+  border-top: 1px solid var(--line-dark);
+  font-size: var(--body-font-size-xs);
+  line-height: 1.5;
+  color: var(--cream-soft);
+}
+
+.living-wage .living-wage-source span {
+  font-weight: 700;
+}
+
+/* card 2: what we buy here */
+.living-wage .living-wage-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-sm);
+  margin: 0;
+}
+
+.living-wage .living-wage-metrics div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 0.15em;
+}
+
+.living-wage .living-wage-metrics dt {
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.living-wage .living-wage-metrics dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-h4);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: var(--tracking-tight);
+  color: var(--burgundy);
+}
+
+.living-wage .living-wage-premium {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  margin-top: auto;
+  padding: var(--space-sm);
+  border-radius: var(--r-md);
+  background-color: var(--paper-2);
+}
+
+.living-wage .living-wage-premium-figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5em;
+}
+
+.living-wage .living-wage-premium-value {
+  font-family: var(--font-display);
+  font-size: var(--fs-h3);
+  font-weight: 800;
+  line-height: 1;
+  color: var(--terracotta-deep);
+}
+
+.living-wage .living-wage-premium-label {
+  font-size: var(--fs-sm);
+  color: var(--ink-soft);
+}
+
+.living-wage .living-wage-bar-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--body-font-size-xs);
+  color: var(--ink-soft);
+}
+
+.living-wage .living-wage-bar-value {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.living-wage .living-wage-bar-track {
+  height: 8px;
+  margin-top: 4px;
+  border-radius: var(--r-pill);
+  background-color: var(--sand);
+  overflow: hidden;
+}
+
+.living-wage .living-wage-bar-track span {
+  display: block;
+  width: var(--bar);
+  height: 100%;
+  border-radius: inherit;
+  background-color: var(--ink-soft);
+  transform-origin: left;
+  animation: living-wage-bar var(--dur-3) var(--ease-expo);
+}
+
+.living-wage .living-wage-bar-paid .living-wage-bar-track span {
+  background-color: var(--terracotta);
+}
+
+@keyframes living-wage-bar {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* card 3: farmer benefits */
+.living-wage .living-wage-card-benefits {
+  background-color: var(--paper-2);
+}
+
+.living-wage .living-wage-benefits {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.living-wage .living-wage-benefits li {
+  position: relative;
+  padding-left: 2.1rem;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+/* round terracotta badge with a CSS check mark */
+.living-wage .living-wage-benefits li::before {
+  content: "";
+  position: absolute;
+  top: 0.05em;
+  left: 0;
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 50%;
+  background-color: var(--terracotta);
+}
+
+.living-wage .living-wage-benefits li::after {
+  content: "";
+  position: absolute;
+  top: 0.38em;
+  left: 0.5rem;
+  width: 0.36rem;
+  height: 0.66rem;
+  border: solid var(--cream);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.living-wage .living-wage-footnote {
+  font-size: var(--body-font-size-xs);
+  color: var(--ink-soft);
+}
+
+/* unknown location */
+.living-wage .living-wage-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border: 1px dashed var(--terracotta);
+  border-radius: var(--lw-radius);
+  background-color: var(--paper);
+}
+
+.living-wage .living-wage-empty-message {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* standalone widget (iframe / window API) */
+.living-wage.living-wage-embedded {
+  max-width: var(--content);
+  margin-inline: auto;
+}
+
+@media (width >= 600px) {
+  .living-wage .living-wage-search-row {
+    flex-direction: row;
+  }
+
+  .living-wage .living-wage-controls {
+    padding: var(--space-md) var(--space-lg);
+  }
+}
+
+@media (width >= 900px) {
+  .living-wage .living-wage-cards {
+    grid-template-columns: 1fr 1.2fr 1fr;
+    gap: var(--space-md);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .living-wage .living-wage-result,
+  .living-wage .living-wage-bar-track span {
+    animation: none;
+  }
+}
