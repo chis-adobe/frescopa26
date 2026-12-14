@@ -79,9 +79,12 @@ reads the structured content entries. Point the LLM app's embed at it:
 
 `aem-embed` passes the LLM-app bridge to `decorate(block, bridge)`. The block then:
 
-- selects the origin from the tool result's `structuredContent`. Return the
-  `get_frescopa_living_wage` result (`toToolResult()`) as `structuredContent`; a
-  plain `{ "location": "Ethiopia" }` also works.
+- selects the origin from the **tool input** (the call's arguments: MCP `tool-input`,
+  or ChatGPT's `window.openai.toolInput` and its `openai:set_globals` updates), or from
+  the tool result's `structuredContent`. Any reasonably named parameter works:
+  `location`, `Coffee Origin` / `coffeeOrigin` / `coffee_origin`, `origin`, `country`,
+  `region` or `query`. A tool input with a single text argument also works. The
+  `get_frescopa_living_wage` result (`{ location: { id } }`) is also accepted.
 - switches origin on every later tool result (`bridge.onToolResult`).
 - reports what the user explores back to the model (`bridge.updateModelContext`)
   and reports its size to the host (`bridge.reportSize`).
