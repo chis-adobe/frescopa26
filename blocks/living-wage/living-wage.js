@@ -2,8 +2,8 @@
  * Fréscopa "Living Wage Explorer" block.
  *
  * Dual-mode:
- * 1. On-page EDS block: `decorate(block)` hydrates from /data/living-wage.json,
- *    falling back to the authored block table.
+ * 1. On-page EDS block: `decorate(block)` hydrates from the living-wage structured
+ *    content entries in Document Authoring, falling back to an authored block table.
  * 2. Embeddable widget: importing this module registers
  *    `window.FrescopaLivingWage` ({ render, getData, getLocations }), and
  *    `?location=<origin>` pre-selects an origin (see embed.html for iframes).
@@ -13,7 +13,6 @@
  * payload to the parent window.
  */
 import {
-  DEFAULT_DATA_URL,
   loadDataset,
   normalizeDataset,
   findLocations,
@@ -548,42 +547,43 @@ function renderUnavailable(root) {
 /**
  * Mounts the widget into any element (outside a normal EDS page render).
  * @param {Element} target Host element
- * @param {{location?: string, dataUrl?: string, data?: Object}} [options]
+ * @param {{location?: string, dataUrl?: string, data?: Object, org?: string, site?: string,
+ *   env?: string}} [options]
  *   location: origin to pre-select (defaults to ?location=),
- *   dataUrl: dataset URL (defaults to /data/living-wage.json next to the code),
- *   data: an already-loaded dataset object (same schema), skips fetching
+ *   dataUrl: read a JSON file in the canonical schema instead of the structured content,
+ *   org/site/env: read another site's or tier's structured content,
+ *   data: an already-loaded dataset object (canonical schema), skips fetching
  * @returns {Promise<{select: Function, getSelected: Function}|null>}
  */
 export async function render(target, options = {}) {
   ensureStyles();
   target.classList.add('living-wage', 'living-wage-embedded');
-  const dataset = options.data
-    ? normalizeDataset(options.data)
-    : await loadDataset(options.dataUrl || DEFAULT_DATA_URL);
+  const { location, data, ...source } = options;
+  const dataset = data ? normalizeDataset(data) : await loadDataset(source);
   if (!dataset) {
     renderUnavailable(target);
     return null;
   }
-  return mount(target, dataset, { location: options.location ?? queryLocation() });
+  return mount(target, dataset, { location: location ?? queryLocation() });
 }
 
 /**
  * Structured record for an origin — the `get_frescopa_living_wage` tool result.
  * @param {string} location Country, region or id (partial, case-insensitive)
- * @param {{dataUrl?: string}} [options]
+ * @param {{dataUrl?: string, org?: string, site?: string, env?: string}} [options]
  * @returns {Promise<Object>}
  */
 export async function getData(location, options = {}) {
-  return toToolResult(await loadDataset(options.dataUrl || DEFAULT_DATA_URL), location);
+  return toToolResult(await loadDataset(options), location);
 }
 
 /**
  * The available origins.
- * @param {{dataUrl?: string}} [options]
+ * @param {{dataUrl?: string, org?: string, site?: string, env?: string}} [options]
  * @returns {Promise<Array<{id: string, country: string, region: string}>>}
  */
 export async function getLocations(options = {}) {
-  const dataset = await loadDataset(options.dataUrl || DEFAULT_DATA_URL);
+  const dataset = await loadDataset(options);
   return (dataset?.locations || []).map(({ id, country, region }) => ({ id, country, region }));
 }
 
@@ -648,7 +648,8 @@ export default async function decorate(block, bridge) {
   const authored = readAuthoredTable(block);
   block.replaceChildren(el('p', { className: 'living-wage-loading', text: 'Loading origins…' }));
 
-  const dataset = (await loadDataset(authored.dataUrl || DEFAULT_DATA_URL)) || authored.dataset;
+  const dataset = (await loadDataset(authored.dataUrl ? { dataUrl: authored.dataUrl } : {}))
+    || authored.dataset;
   if (!dataset) {
     renderUnavailable(block);
     return;

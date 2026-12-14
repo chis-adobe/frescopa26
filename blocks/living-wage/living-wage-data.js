@@ -5,8 +5,11 @@
  * the embeddable widget (window.FrescopaLivingWage) and the
  * `get_frescopa_living_wage` LLM tool resolver (browser or Node 18+).
  *
- * No figures live in this file: every value is read from the dataset
- * (/data/living-wage.json) or from the authored block table.
+ * No figures live in this file. The data is author-editable structured content
+ * in Document Authoring: one `living-wage-origin` entry per origin plus one
+ * `living-wage-settings` entry, all in /living-wage-origins/. The
+ * /living-wage-origins-index.json query index lists the entries; each entry is
+ * read as JSON from the structured content delivery service.
  */
 
 /**
@@ -43,8 +46,16 @@
  * @property {{unknownLocationMessage: string}} fallback
  */
 
-/** Dataset location, resolved next to the code so it also works cross-origin. */
-export const DEFAULT_DATA_URL = new URL('../../data/living-wage.json', import.meta.url).href;
+/** Structured content delivery service (CORS-enabled). */
+export const SC_DELIVERY_URL = 'https://da-sc.adobeaem.workers.dev';
+
+/** Where the entries live, and the index that lists them (see helix-query.yaml). */
+export const ORIGINS_FOLDER = '/living-wage-origins';
+export const ORIGINS_INDEX = '/living-wage-origins-index.json';
+export const SETTINGS_PATH = `${ORIGINS_FOLDER}/settings`;
+
+/** Used when the code isn't served from an aem.page / aem.live host (e.g. localhost). */
+const DEFAULT_SITE = { org: 'chis-adobe', site: 'frescopa' };
 
 /** Standalone widget page (iframe target), resolved next to the code. */
 export const EMBED_URL = new URL('./embed.html', import.meta.url).href;
@@ -56,6 +67,80 @@ const DEFAULT_META = {
 };
 
 const cache = new Map();
+
+/**
+ * Works out which site and tier to read, from where this code is served:
+ * `<branch>--<site>--<org>.aem.page` reads preview, `.aem.live` and other hosts read live,
+ * localhost reads preview of the default site.
+ * @param {{org?: string, site?: string, env?: 'preview'|'live'}} [overrides]
+ * @returns {{org: string, site: string, env: string, siteUrl: string}}
+ */
+export function resolveSource(overrides = {}) {
+  const { hostname, origin } = new URL(import.meta.url);
+  const eds = hostname.match(/^[a-z0-9-]+--([a-z0-9-]+)--([a-z0-9-]+)\.aem\.(page|live)$/i);
+  const local = /^(localhost|127\.0\.0\.1)$/.test(hostname) || !/^https?:/.test(origin);
+  const org = overrides.org || (eds ? eds[2] : DEFAULT_SITE.org);
+  const site = overrides.site || (eds ? eds[1] : DEFAULT_SITE.site);
+  let env = 'live';
+  if (eds) env = eds[3] === 'page' ? 'preview' : 'live';
+  else if (local) env = 'preview';
+  if (overrides.env) ({ env } = overrides);
+  // read the index from the same host as the code, unless that host isn't an EDS site
+  const siteUrl = eds && !overrides.org && !overrides.site
+    ? origin
+    : `https://main--${site}--${org}.aem.${env === 'preview' ? 'page' : 'live'}`;
+  return {
+    org, site, env, siteUrl,
+  };
+}
+
+async function fetchJson(url) {
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`${resp.status} ${url}`);
+  return resp.json();
+}
+
+/**
+ * Reads all living-wage structured content entries into the raw dataset shape.
+ * @param {{org?: string, site?: string, env?: string}} [overrides]
+ * @returns {Promise<Object>} { meta, locations, fallback }
+ */
+export async function fetchStructuredContent(overrides = {}) {
+  const src = resolveSource(overrides);
+  const entryUrl = (path) => `${SC_DELIVERY_URL}/${src.env}/${src.org}/${src.site}${path}`;
+  const index = await fetchJson(`${src.siteUrl}${ORIGINS_INDEX}`);
+  const paths = (index.data || [])
+    .map((row) => row.path)
+    .filter((path) => path && path.startsWith(`${ORIGINS_FOLDER}/`) && path !== SETTINGS_PATH);
+
+  const [settings, ...entries] = await Promise.all([
+    fetchJson(entryUrl(SETTINGS_PATH)).catch(() => null),
+    ...paths.map((path) => fetchJson(entryUrl(path))
+      .then((doc) => ({ path, doc }))
+      .catch(() => null)),
+  ]);
+
+  const locations = entries
+    .filter((e) => e?.doc?.metadata?.schemaName === 'living-wage-origin' && e.doc.data)
+    .map(({ path, doc }) => ({ ...doc.data, id: path.split('/').pop() }))
+    .sort((a, b) => (a.displayOrder ?? 9999) - (b.displayOrder ?? 9999)
+      || String(a.country).localeCompare(String(b.country)));
+
+  const s = settings?.data || {};
+  return {
+    meta: {
+      ...(s.benchmarkStandard && { benchmarkStandard: s.benchmarkStandard }),
+      ...(s.alignedTo && { alignedTo: s.alignedTo }),
+      ...(s.currency && { currency: s.currency }),
+      ...(s.lastUpdated && { lastUpdated: s.lastUpdated }),
+      ...(s.dataStatus && { dataStatus: s.dataStatus }),
+    },
+    locations,
+    ...(s.unknownLocationMessage && {
+      fallback: { unknownLocationMessage: s.unknownLocationMessage },
+    }),
+  };
+}
 
 /**
  * Lower-cases and strips accents so "dak lak" matches "Đắk Lắk".
@@ -166,23 +251,27 @@ export function normalizeDataset(raw) {
 }
 
 /**
- * Fetches and normalizes the dataset (cached per URL).
- * @param {string} [url]
+ * Loads and normalizes the dataset (cached per source).
+ * By default reads the structured content entries; pass `dataUrl` to read a JSON
+ * file in the canonical schema ({ meta, locations, fallback }) instead.
+ * @param {{dataUrl?: string, org?: string, site?: string, env?: string}} [options]
  * @returns {Promise<LivingWageDataset|null>} null if unavailable or empty
  */
-export async function loadDataset(url = DEFAULT_DATA_URL) {
-  if (!cache.has(url)) {
-    cache.set(url, (async () => {
+export async function loadDataset(options = {}) {
+  const key = JSON.stringify(options);
+  if (!cache.has(key)) {
+    cache.set(key, (async () => {
       try {
-        const resp = await fetch(url);
-        if (!resp.ok) return null;
-        return normalizeDataset(await resp.json());
+        const raw = options.dataUrl
+          ? await fetchJson(options.dataUrl)
+          : await fetchStructuredContent(options);
+        return normalizeDataset(raw);
       } catch (e) {
         return null;
       }
     })());
   }
-  return cache.get(url);
+  return cache.get(key);
 }
 
 /**
