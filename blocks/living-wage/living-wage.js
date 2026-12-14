@@ -597,21 +597,36 @@ if (typeof window !== 'undefined') {
   };
 }
 
+/** Argument names that can hold the origin, normalized (lower case, letters only). */
+const LOCATION_KEYS = ['location', 'coffeeorigin', 'origin', 'country', 'region', 'query', 'place'];
+
 /**
- * Origin requested by an LLM tool result: accepts the get_frescopa_living_wage
- * result shape ({ location: { id } } or { query }) or a plain { location: '...' }.
- * @param {Object} result MCP tool result
+ * Finds the requested origin in tool arguments or a tool result, whatever the parameter is
+ * called in the LLM-app action ("Coffee Origin", coffeeOrigin, coffee_origin, location, ...).
+ * Also accepts the get_frescopa_living_wage result shape ({ location: { id } }).
+ * @param {Object} obj Tool arguments or structuredContent
+ * @param {boolean} [loose] Also accept the only text value of the object (tool arguments)
  * @returns {string|null}
  */
-function toolLocation(result) {
-  const sc = result?.structuredContent || {};
-  if (sc.location && typeof sc.location === 'object') return sc.location.id || sc.location.country || null;
-  if (typeof sc.location === 'string') return sc.location;
-  return sc.query || null;
+function pickLocation(obj, loose = false) {
+  if (!obj || typeof obj !== 'object') return null;
+  if (obj.location && typeof obj.location === 'object') {
+    return obj.location.id || obj.location.country || null;
+  }
+  const entries = Object.entries(obj)
+    .filter(([, v]) => typeof v === 'string' && v.trim())
+    .map(([k, v]) => [k.toLowerCase().replace(/[^a-z]/g, ''), v.trim()]);
+  const exact = LOCATION_KEYS.map((key) => entries.find(([k]) => k === key)).find(Boolean);
+  if (exact) return exact[1];
+  const partial = entries.find(([k]) => /origin|location|country|region/.test(k));
+  if (partial) return partial[1];
+  return loose && entries.length === 1 ? entries[0][1] : null;
 }
 
 /**
  * Wires the block to the LLM-app bridge passed by aem-embed.
+ * The origin can arrive as the tool's input arguments (widget-only actions: MCP
+ * tool-input, or ChatGPT's window.openai.toolInput) or in the tool result.
  * @param {Element} block
  * @param {Object} dataset
  * @param {{select: Function}} widget
@@ -619,16 +634,31 @@ function toolLocation(result) {
  */
 function connectBridge(block, dataset, widget, bridge) {
   bridge.applyHostStyles?.();
-  const apply = (result) => {
-    const query = toolLocation(result);
-    if (query) widget.select(query, { fromTool: true });
+  let lastQuery = null;
+  const apply = (obj, loose) => {
+    const query = pickLocation(obj, loose);
+    // hosts can repeat the same input (e.g. ChatGPT globals updates): only react to changes
+    if (!query || query === lastQuery) return;
+    lastQuery = query;
+    widget.select(query, { fromTool: true });
   };
+  const fromResult = (result) => apply(result?.structuredContent, false);
+  const fromInput = (input) => apply(input?.arguments || input, true);
+
   if (bridge.hostContext?.preview === true) {
     widget.select(dataset.locations[0].id, { fromTool: true });
   } else {
-    Promise.resolve(bridge.toolResult).then(apply).catch(() => {});
+    Promise.resolve(bridge.toolInput).then(fromInput).catch(() => {});
+    Promise.resolve(bridge.toolResult).then(fromResult).catch(() => {});
+    // ChatGPT exposes the call's arguments directly and updates them via openai:set_globals
+    if (window.openai?.toolInput) fromInput(window.openai.toolInput);
+    window.addEventListener('openai:set_globals', (e) => {
+      const globals = e.detail?.globals || {};
+      if (globals.toolInput) fromInput(globals.toolInput);
+      if (globals.toolOutput) apply(globals.toolOutput, false);
+    });
   }
-  bridge.onToolResult?.(apply);
+  bridge.onToolResult?.(fromResult);
 
   if (bridge.reportSize && 'ResizeObserver' in window) {
     let timer;
