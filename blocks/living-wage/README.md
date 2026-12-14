@@ -45,8 +45,10 @@ The schemas are in `/.da/forms/schemas/` and are managed in the Schema Editor
 2. Each entry is fetched as JSON from the structured content delivery service:
    `https://da-sc.adobeaem.workers.dev/<preview|live>/chis-adobe/frescopa/living-wage-origins/<id>`.
    The service is CORS-enabled.
-3. Code served from `*.aem.page` reads the preview tier, and `*.aem.live` reads the
-   live tier. Localhost reads `main--frescopa--chis-adobe` preview.
+3. The entries are always read from the `chis-adobe/frescopa` site, whichever host
+   serves the code. The same code is also served as `chis-adobe/frescopa26`, the
+   repository's own site, which the LLM-app widget preview uses. Code served from
+   `*.aem.page` or localhost reads the preview tier; anything else reads live.
 
 The living-wage page and the widget page both use an empty `Living Wage` block, so
 the data exists in one place only. An authored block table is still supported as a

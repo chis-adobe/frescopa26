@@ -54,8 +54,12 @@ export const ORIGINS_FOLDER = '/living-wage-origins';
 export const ORIGINS_INDEX = '/living-wage-origins-index.json';
 export const SETTINGS_PATH = `${ORIGINS_FOLDER}/settings`;
 
-/** Used when the code isn't served from an aem.page / aem.live host (e.g. localhost). */
-const DEFAULT_SITE = { org: 'chis-adobe', site: 'frescopa' };
+/**
+ * The site whose Document Authoring holds the entries. Fixed on purpose: the same code is
+ * also served by other sites (e.g. the chis-adobe/frescopa26 repo site used by the LLM-app
+ * widget preview), which have no living-wage content of their own.
+ */
+const DATA_SITE = { org: 'chis-adobe', site: 'frescopa' };
 
 /** Standalone widget page (iframe target), resolved next to the code. */
 export const EMBED_URL = new URL('./embed.html', import.meta.url).href;
@@ -69,26 +73,20 @@ const DEFAULT_META = {
 const cache = new Map();
 
 /**
- * Works out which site and tier to read, from where this code is served:
- * `<branch>--<site>--<org>.aem.page` reads preview, `.aem.live` and other hosts read live,
- * localhost reads preview of the default site.
+ * Works out where to read the entries: always the DATA_SITE (unless overridden), on the
+ * preview tier when the code is served from `*.aem.page` or localhost, else the live tier.
  * @param {{org?: string, site?: string, env?: 'preview'|'live'}} [overrides]
  * @returns {{org: string, site: string, env: string, siteUrl: string}}
  */
 export function resolveSource(overrides = {}) {
-  const { hostname, origin } = new URL(import.meta.url);
-  const eds = hostname.match(/^[a-z0-9-]+--([a-z0-9-]+)--([a-z0-9-]+)\.aem\.(page|live)$/i);
-  const local = /^(localhost|127\.0\.0\.1)$/.test(hostname) || !/^https?:/.test(origin);
-  const org = overrides.org || (eds ? eds[2] : DEFAULT_SITE.org);
-  const site = overrides.site || (eds ? eds[1] : DEFAULT_SITE.site);
-  let env = 'live';
-  if (eds) env = eds[3] === 'page' ? 'preview' : 'live';
-  else if (local) env = 'preview';
-  if (overrides.env) ({ env } = overrides);
-  // read the index from the same host as the code, unless that host isn't an EDS site
-  const siteUrl = eds && !overrides.org && !overrides.site
-    ? origin
-    : `https://main--${site}--${org}.aem.${env === 'preview' ? 'page' : 'live'}`;
+  const { hostname, protocol } = new URL(import.meta.url);
+  const preview = /\.aem\.page$/i.test(hostname)
+    || /^(localhost|127\.0\.0\.1)$/.test(hostname)
+    || !/^https?:$/.test(protocol);
+  const org = overrides.org || DATA_SITE.org;
+  const site = overrides.site || DATA_SITE.site;
+  const env = overrides.env || (preview ? 'preview' : 'live');
+  const siteUrl = `https://main--${site}--${org}.aem.${env === 'preview' ? 'page' : 'live'}`;
   return {
     org, site, env, siteUrl,
   };
