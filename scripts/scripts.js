@@ -429,8 +429,7 @@ export async function loadPage() {
   loadDelayed();
 }
 
-// aem-embed (LLM apps) imports this module for decorateMain; don't decorate the host page then
-if (!window.hlx?.suppressLoadPage) loadPage();
+loadPage();
 
 (() => {
   const hasQE = new URL(window.location.href).searchParams.has('quick-edit');

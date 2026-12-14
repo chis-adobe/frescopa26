@@ -12,8 +12,7 @@
  * governing permissions and limitations under the License.
  */
 
-:root,
-:host {
+:root {
   /* colors (mapped to brand tokens in brand.css) */
   --background-color: var(--paper);
   --light-color: var(--paper-2);
