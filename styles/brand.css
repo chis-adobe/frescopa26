@@ -4,7 +4,8 @@
  * These mirror the original custom-property names so block CSS can reuse them.
  */
 
-:root {
+:root,
+:host {
   /* Brand colors (oklch, matching source) */
   --burgundy: oklch(34% 0.093 25deg);
   --burgundy-deep: oklch(27.5% 0.082 26deg);
