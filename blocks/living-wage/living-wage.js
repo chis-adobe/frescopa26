@@ -25,6 +25,7 @@ import {
 const CSS_URL = new URL('./living-wage.css', import.meta.url).href;
 const EVENT_NAME = 'living-wage:selected';
 let instanceCount = 0;
+let urlLocationClaimed = false;
 
 /* ------------------------------------------------------------------ */
 /* Authored table → dataset                                            */
@@ -316,7 +317,8 @@ function buildResult(loc, dataset, headingId) {
  * Builds the interactive explorer inside `root`.
  * @param {Element} root
  * @param {Object} dataset Normalized dataset
- * @param {{location?: string}} [options]
+ * @param {{location?: string, bridge?: Object}} [options]
+ *   bridge: LLM-app bridge (scripts/llmapps-sdk.js), when embedded via aem-embed
  * @returns {{select: Function, getSelected: Function}}
  */
 function mount(root, dataset, options = {}) {
@@ -413,10 +415,17 @@ function mount(root, dataset, options = {}) {
   }
 
   /* ---- selection ---- */
-  function emit(loc) {
+  function emit(loc, fromTool) {
     const detail = toToolResult(dataset, loc.id);
     root.dispatchEvent(new CustomEvent(EVENT_NAME, { bubbles: true, composed: true, detail }));
-    if (window.parent && window.parent !== window) {
+    const { bridge } = options;
+    if (bridge) {
+      // tell the model what the user is looking at (not for tool-driven selections)
+      if (!fromTool && bridge.updateModelContext) {
+        Promise.resolve(bridge.updateModelContext(`The user is exploring the Fréscopa living-wage widget. ${status.textContent}`))
+          .catch(() => {});
+      }
+    } else if (window.parent && window.parent !== window) {
       window.parent.postMessage({ type: EVENT_NAME, detail }, '*');
     }
   }
@@ -440,10 +449,11 @@ function mount(root, dataset, options = {}) {
   /**
    * Selects an origin by query (country, region or id).
    * @param {string} query
-   * @param {{focus?: boolean}} [opts] Move focus to the result heading
+   * @param {{focus?: boolean, fromTool?: boolean}} [opts]
+   *   focus: move focus to the result heading; fromTool: selection came from a tool call
    * @returns {Object|null} The selected record, or null when not found
    */
-  function select(query, { focus = false } = {}) {
+  function select(query, { focus = false, fromTool = false } = {}) {
     const loc = resolveLocation(dataset, query);
     closeList();
     if (!loc) {
@@ -461,7 +471,7 @@ function mount(root, dataset, options = {}) {
       + `living wage ${money(lw.monthlyUsd, dataset.meta.currency, 0)} a month${lw.verified ? '' : ' (approximate)'}; `
       + `we pay ${money(fs.pricePaidUsdPerKg, dataset.meta.currency, 2)} per kilo, ${pct(fs.premiumPct)} above the market reference.`;
     if (focus) results.querySelector(`#${headingId}`)?.focus({ preventScroll: false });
-    emit(loc);
+    emit(loc, fromTool);
     return loc;
   }
 
@@ -588,10 +598,53 @@ if (typeof window !== 'undefined') {
 }
 
 /**
+ * Origin requested by an LLM tool result: accepts the get_frescopa_living_wage
+ * result shape ({ location: { id } } or { query }) or a plain { location: '...' }.
+ * @param {Object} result MCP tool result
+ * @returns {string|null}
+ */
+function toolLocation(result) {
+  const sc = result?.structuredContent || {};
+  if (sc.location && typeof sc.location === 'object') return sc.location.id || sc.location.country || null;
+  if (typeof sc.location === 'string') return sc.location;
+  return sc.query || null;
+}
+
+/**
+ * Wires the block to the LLM-app bridge passed by aem-embed.
+ * @param {Element} block
+ * @param {Object} dataset
+ * @param {{select: Function}} widget
+ * @param {Object} bridge
+ */
+function connectBridge(block, dataset, widget, bridge) {
+  bridge.applyHostStyles?.();
+  const apply = (result) => {
+    const query = toolLocation(result);
+    if (query) widget.select(query, { fromTool: true });
+  };
+  if (bridge.hostContext?.preview === true) {
+    widget.select(dataset.locations[0].id, { fromTool: true });
+  } else {
+    Promise.resolve(bridge.toolResult).then(apply).catch(() => {});
+  }
+  bridge.onToolResult?.(apply);
+
+  if (bridge.reportSize && 'ResizeObserver' in window) {
+    let timer;
+    new ResizeObserver(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => bridge.reportSize(block.offsetWidth, block.offsetHeight), 150);
+    }).observe(block);
+  }
+}
+
+/**
  * Loads and decorates the block.
  * @param {Element} block The block element
+ * @param {Object} [bridge] LLM-app bridge, passed when embedded via aem-embed
  */
-export default async function decorate(block) {
+export default async function decorate(block, bridge) {
   const authored = readAuthoredTable(block);
   block.replaceChildren(el('p', { className: 'living-wage-loading', text: 'Loading origins…' }));
 
@@ -601,7 +654,9 @@ export default async function decorate(block) {
     return;
   }
 
-  // only the first explorer on a page follows ?location=
-  const isFirst = document.querySelector('.living-wage.block') === block;
-  mount(block, dataset, { location: isFirst ? queryLocation() : null });
+  // only the first explorer on a page follows ?location= (in an LLM app, the tool call decides)
+  const useUrl = !urlLocationClaimed && !bridge;
+  urlLocationClaimed = true;
+  const widget = mount(block, dataset, { location: useUrl ? queryLocation() : null, bridge });
+  if (bridge) connectBridge(block, dataset, widget, bridge);
 }

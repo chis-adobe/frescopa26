@@ -59,6 +59,34 @@ five origins. To create it in Document Authoring, copy the block from that page.
 
 ## Embedding
 
+### LLM app (`aem-embed`): recommended
+
+The widget page `/widgets/living-wage` holds only the block, with no table, so it
+reads `/data/living-wage.json`. Point the LLM app's embed at it:
+
+```html
+<aem-embed url="https://main--frescopa--chis-adobe.aem.live/widgets/living-wage"></aem-embed>
+```
+
+`aem-embed` passes the LLM-app bridge to `decorate(block, bridge)`. The block then:
+
+- selects the origin from the tool result's `structuredContent`. Return the
+  `get_frescopa_living_wage` result (`toToolResult()`) as `structuredContent`; a
+  plain `{ "location": "Ethiopia" }` also works.
+- switches origin on every later tool result (`bridge.onToolResult`).
+- reports what the user explores back to the model (`bridge.updateModelContext`)
+  and reports its size to the host (`bridge.reportSize`).
+- in preview mode (`hostContext.preview`), shows the first origin.
+
+The widget page doesn't use a fragment on purpose. Inside `aem-embed`, a fragment
+would load its content from the LLM host's address and wouldn't get the bridge. The
+widget page and `/sustainability/living-wage` already share their data through
+`/data/living-wage.json`.
+
+**Don't link to `/widgets/living-wage` from site pages.** `scripts.js` turns any
+link containing `/widgets/` into the code-based `widget` block, which would break
+that link. Embedding it with `aem-embed` or an iframe is fine.
+
 ### iframe
 
 ```html
