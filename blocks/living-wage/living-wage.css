@@ -6,11 +6,14 @@
 .living-wage {
   --lw-radius: var(--r-lg);
 
+  /* lay out by the block's own width, so it also fits narrow embeds (aem-embed, iframes) */
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
   font-family: var(--font-body);
   color: var(--ink);
+  text-align: start;
 }
 
 .living-wage *,
@@ -522,7 +525,7 @@
   margin-inline: auto;
 }
 
-@media (width >= 600px) {
+@container (width >= 560px) {
   .living-wage .living-wage-search-row {
     flex-direction: row;
   }
@@ -532,7 +535,7 @@
   }
 }
 
-@media (width >= 900px) {
+@container (width >= 860px) {
   .living-wage .living-wage-cards {
     grid-template-columns: 1fr 1.2fr 1fr;
     gap: var(--space-md);
