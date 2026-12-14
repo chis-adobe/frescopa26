@@ -9,16 +9,3 @@ indices:
       title:
         select: head > meta[property="og:title"]
         value: attribute(el, "content")
-  living-wage-origins:
-    include:
-      - '/living-wage-origins/**'
-    exclude:
-      - '/living-wage-origins/settings'
-    target: /living-wage-origins-index.json
-    properties:
-      title:
-        select: head > meta[property="og:title"]
-        value: attribute(el, "content")
-      lastModified:
-        select: none
-        value: parseTimestamp(headers["last-modified"], "ddd, DD MMM YYYY hh:mm:ss GMT")
