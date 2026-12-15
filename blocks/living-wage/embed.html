@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Fréscopa Living Wage Explorer</title>
+  <!--
+    Standalone Living Wage Explorer for <iframe> embeds.
+      <iframe src="https://main--frescopa--chis-adobe.aem.live/blocks/living-wage/embed.html?location=colombia"
+              title="Fréscopa Living Wage Explorer" style="width:100%;border:0"></iframe>
+    ?location= pre-selects an origin. The page posts to its parent:
+      { type: 'living-wage:selected', detail: <tool result> }
+      { type: 'living-wage:resize', height: <px> }
+  -->
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="script-src 'nonce-aem' 'strict-dynamic' 'unsafe-inline' http: https:; base-uri 'self'; object-src 'none';"
+    move-to-http-header="true"
+  >
+  <link rel="stylesheet" href="../../styles/styles.css">
+  <link rel="stylesheet" href="../../styles/fonts.css">
+  <link rel="stylesheet" href="living-wage.css">
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      display: block;
+    }
+
+    .living-wage {
+      margin: 0;
+    }
+  </style>
+</head>
+
+<body class="appear">
+  <main>
+    <div class="living-wage" id="living-wage"></div>
+  </main>
+  <script type="module" nonce="aem">
+    import decorate from './living-wage.js';
+
+    const block = document.getElementById('living-wage');
+    const inFrame = window.parent && window.parent !== window;
+    const post = (message) => {
+      if (inFrame) window.parent.postMessage(message, '*');
+    };
+
+    block.addEventListener('living-wage:selected', (e) => {
+      post({ type: 'living-wage:selected', detail: e.detail });
+    });
+
+    // no bridge: decorate() honours ?location= for this (first) block
+    await decorate(block);
+
+    const reportHeight = () => post({
+      type: 'living-wage:resize',
+      height: Math.ceil(document.documentElement.scrollHeight),
+    });
+    reportHeight();
+    if (typeof ResizeObserver === 'function') new ResizeObserver(reportHeight).observe(document.body);
+  </script>
+</body>
+
+</html>
