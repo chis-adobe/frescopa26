@@ -1,0 +1,107 @@
+{
+  "type": "function",
+  "function": {
+    "name": "get_frescopa_living_wage",
+    "description": "Get Fréscopa's living-wage benchmark, sourcing figures (volume, price paid, premium over the market reference, farmers in the program, traceability) and farmer benefits for a coffee-growing origin Fréscopa buys from. Use it when the user asks about Fréscopa's ethical sourcing, farmer pay or living-wage assurances for a country or region. Figures marked as not verified are approximate placeholders; say so when you quote them.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "location": {
+          "type": "string",
+          "description": "The coffee-growing country or region the user asked about, e.g. Colombia, Sidama, Cerrado, Dak Lak. Matching is case- and accent-insensitive and partial."
+        }
+      },
+      "required": ["location"],
+      "additionalProperties": false
+    }
+  },
+  "x-frescopa": {
+    "dataSite": { "org": "chis-adobe", "site": "frescopa" },
+    "tiers": "Code served from *.aem.page or localhost reads preview data; everything else reads live data.",
+    "indexUrl": "https://main--frescopa--chis-adobe.aem.live/living-wage-origins-index.json",
+    "previewIndexUrl": "https://main--frescopa--chis-adobe.aem.page/living-wage-origins-index.json",
+    "entryUrl": "https://da-sc.adobeaem.workers.dev/live/chis-adobe/frescopa/living-wage-origins/{id}",
+    "previewEntryUrl": "https://da-sc.adobeaem.workers.dev/preview/chis-adobe/frescopa/living-wage-origins/{id}",
+    "settingsUrl": "https://da-sc.adobeaem.workers.dev/live/chis-adobe/frescopa/living-wage-origins/settings",
+    "resolver": {
+      "module": "https://main--frescopa--chis-adobe.aem.live/blocks/living-wage/living-wage-data.js",
+      "function": "getLivingWage(location, { env })",
+      "notes": "DOM-free ES module; runs in browsers and Node 18+. loadDataset() + toToolResult(dataset, location) give the same result."
+    },
+    "widget": {
+      "page": "https://main--frescopa--chis-adobe.aem.live/widgets/living-wage",
+      "script": "https://main--frescopa--chis-adobe.aem.live/scripts/aem-embed.js",
+      "iframe": "https://main--frescopa--chis-adobe.aem.live/blocks/living-wage/embed.html?location={location}",
+      "inputParameterNames": ["location", "coffee_origin", "coffeeOrigin", "Coffee Origin", "origin", "country", "region", "query"]
+    },
+    "returns": {
+      "oneOf": [
+        {
+          "title": "Found",
+          "type": "object",
+          "required": ["found", "query", "location", "livingWage", "frescopaSourcing", "benefits", "dataStatus", "lastUpdated", "widgetUrl"],
+          "properties": {
+            "found": { "const": true },
+            "query": { "type": "string", "description": "The location the user asked for." },
+            "location": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string", "description": "Entry file name, e.g. colombia-huila." },
+                "country": { "type": "string" },
+                "region": { "type": "string" }
+              }
+            },
+            "livingWage": {
+              "type": "object",
+              "properties": {
+                "monthlyUsd": { "type": ["number", "null"], "description": "Monthly living-wage benchmark in USD." },
+                "verified": { "type": "boolean", "description": "false means the figure is approximate, pending a verified benchmark value." },
+                "source": { "type": "string" },
+                "benchmarkStandard": { "type": "string" },
+                "alignedTo": { "type": "string" },
+                "currency": { "type": "string", "enum": ["USD"] }
+              }
+            },
+            "frescopaSourcing": {
+              "type": "object",
+              "properties": {
+                "annualGreenCoffeeKg": { "type": ["number", "null"] },
+                "annualGreenCoffeeTonnes": { "type": ["number", "null"] },
+                "pricePaidUsdPerKg": { "type": ["number", "null"] },
+                "marketReferenceUsdPerKg": { "type": ["number", "null"] },
+                "premiumPct": { "type": ["number", "null"], "description": "Authored, or calculated from the price paid and the market reference." },
+                "farmersInProgram": { "type": ["number", "null"] },
+                "pctTracedToFarm": { "type": ["number", "null"], "minimum": 0, "maximum": 100 }
+              }
+            },
+            "benefits": { "type": "array", "items": { "type": "string" } },
+            "dataStatus": { "type": "string" },
+            "lastUpdated": { "type": "string", "format": "date" },
+            "widgetUrl": { "type": "string", "format": "uri" }
+          }
+        },
+        {
+          "title": "Not found",
+          "type": "object",
+          "required": ["found", "message", "availableOrigins"],
+          "properties": {
+            "found": { "const": false },
+            "query": { "type": "string" },
+            "message": { "type": "string", "description": "The authored unknown-location message." },
+            "availableOrigins": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string" },
+                  "country": { "type": "string" },
+                  "region": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

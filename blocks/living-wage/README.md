@@ -1,0 +1,114 @@
+# Living Wage Explorer (`living-wage`)
+
+Shows Fréscopa's living-wage benchmark, sourcing figures and farmer benefits for
+one coffee origin at a time. The same block runs on site pages, inside the
+LLM-app widget (`scripts/aem-embed.js`) and in a standalone iframe
+(`embed.html`).
+
+## Authoring
+
+Add an **empty** `Living Wage` block. All figures come from the structured
+content entries in Document Authoring; there is nothing to author in the block.
+
+| Living Wage |
+| ----------- |
+
+## Data (author-editable, one place only)
+
+The data lives in Document Authoring (`chis-adobe/frescopa`) as structured
+content, edited in the form editor:
+
+| Document | Schema | Holds |
+| --- | --- | --- |
+| `/living-wage-origins/<id>` | `living-wage-origin` | One origin: country, region, display order, living wage, sourcing, benefits |
+| `/living-wage-origins/settings` | `living-wage-settings` | Benchmark standard, ILO alignment, currency, last updated, data status, unknown-location message |
+
+Schemas: `/.da/forms/schemas/living-wage-origin` and `living-wage-settings`.
+
+- The file name is the origin `id` (e.g. `colombia-huila`).
+- `displayOrder`: lowest first (10, 20, …), then country.
+- `premiumPct`: leave empty to calculate it from the price paid and the market reference.
+- Tick **Verified figure** once a real GLWC benchmark is entered; this removes
+  the "Approximate — pending verified figure" tag.
+- To add an origin, create a document in `/living-wage-origins/` with the
+  `living-wage-origin` schema, then preview and publish it.
+
+How it's read:
+
+1. The `living-wage-origins` index (`helix-query.yaml`) lists the published
+   entries at `https://main--frescopa--chis-adobe.aem.<page|live>/living-wage-origins-index.json`.
+   The index is built from **published** pages only.
+2. Each entry and the settings entry are fetched in parallel from
+   `https://da-sc.adobeaem.workers.dev/<preview|live>/chis-adobe/frescopa/living-wage-origins/<id>`.
+
+The data site is pinned in `living-wage-data.js` (`DATA_SITE`). The host serving
+the code only picks the tier: `*.aem.page` and localhost read preview, anything
+else reads live. This matters in the repoless setup, where the code repo
+(`frescopa26`) serves the same code as the content site (`frescopa`).
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `living-wage.js` | Block: UI, `decorate(block, bridge)`, LLM-app bridge wiring |
+| `living-wage.css` | Styles, sized with container queries (560px / 860px) |
+| `living-wage-data.js` | DOM-free data layer (browser and Node 18+) |
+| `embed.html` | Standalone page for iframes |
+| `../../data/get_frescopa_living_wage.tool.json` | Tool contract (OpenAI-style function) |
+
+## Data layer API (`living-wage-data.js`)
+
+```js
+import { loadDataset, toToolResult, getLivingWage } from './living-wage-data.js';
+
+const dataset = await loadDataset();            // { meta, locations, fallback }
+toToolResult(dataset, 'dak lak');               // found / not-found result
+await getLivingWage('Sidama', { env: 'live' }); // both in one call
+```
+
+Options: `{ org, site, env: 'preview' | 'live', dataUrl, fetch }`. `dataUrl`
+reads one JSON file in the canonical shape `{ meta, locations, fallback }`
+instead of the entries.
+
+Matching is case- and accent-insensitive and partial, against country, region
+and id: "dak lak", "sid" and "cerrado" all match.
+
+## LLM app (widget)
+
+- Widget page: `/widgets/living-wage` (only an empty `Living Wage` block, `noindex`).
+  Never link to it from site pages: links containing `/widgets/` become the
+  code-based `widget` block.
+- `decorate(block, bridge)` reads the requested origin from
+  `bridge.toolInput`, `window.openai.toolInput` / `openai:set_globals`
+  (`toolInput`, `toolOutput`) and `bridge.toolResult` / `bridge.onToolResult`.
+  Parameter names are compared lower-cased with letters only: `location`,
+  `coffee_origin` / `coffeeOrigin` / "Coffee Origin", `origin`, `country`,
+  `region`, `query`. A tool input with a single text argument also counts;
+  results also accept `{ location: { id } }`. Unrelated result fields
+  (e.g. `status`) never select an origin, and it only reacts when the value changes.
+- Preview mode (`bridge.hostContext.preview`) opens on the first origin:
+  `https://main--frescopa26--chis-adobe.aem.page/tools/widget-preview.html?block=living-wage`.
+- On a user pick it sends a short summary with `bridge.updateModelContext`, and
+  it reports its size with `bridge.reportSize` (ResizeObserver).
+
+## Without a bridge
+
+- `?location=` pre-selects an origin for the first block on the page.
+- Each selection dispatches a bubbling `living-wage:selected` CustomEvent
+  (`detail` = the tool result).
+- `window.FrescopaLivingWage = { render(el, options), getData(options), getLocations(options) }`.
+- `embed.html?location=…` posts `{ type: 'living-wage:selected', detail }` and
+  `{ type: 'living-wage:resize', height }` to its parent.
+
+## Embedding on another website
+
+```html
+<script type="module" src="https://main--frescopa--chis-adobe.aem.live/scripts/aem-embed.js"></script>
+<aem-embed url="https://main--frescopa--chis-adobe.aem.live/widgets/living-wage"></aem-embed>
+```
+
+This needs the CORS headers config (`access-control-allow-origin: *`) on both
+`chis-adobe/frescopa` and `chis-adobe/frescopa26`, followed by a full code sync.
+`styles/*.css` declare tokens on `:root, :host` so they apply inside the embed's
+shadow DOM, and `scripts/scripts.js` skips `loadPage()` when `aem-embed` sets
+`window.hlx.suppressLoadPage`.
