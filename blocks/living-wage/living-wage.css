@@ -428,7 +428,7 @@
 }
 
 /* fallback */
-.living-wage .living-wage-fallback > p {
+.living-wage .living-wage-fallback p {
   max-width: 40rem;
   color: var(--cream, #f3ede3);
 }
