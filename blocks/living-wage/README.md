@@ -7,11 +7,24 @@ LLM-app widget (`scripts/aem-embed.js`) and in a standalone iframe
 
 ## Authoring
 
-Add an **empty** `Living Wage` block. All figures come from the structured
-content entries in Document Authoring; there is nothing to author in the block.
+List the origins to show, one per row, as a link (or path) to each origin
+entry. The block shows only those origins, in the order listed. All figures
+come from the entries themselves.
 
 | Living Wage |
 | ----------- |
+| [/living-wage-origins/colombia-huila](/living-wage-origins/colombia-huila) |
+| [/living-wage-origins/ethiopia-sidama](/living-wage-origins/ethiopia-sidama) |
+
+Accepted references: a site path or URL (`/living-wage-origins/<id>`,
+`https://main--frescopa--chis-adobe.aem.page/living-wage-origins/<id>`), a
+Document Authoring link (`https://da.live/form#/chis-adobe/frescopa/living-wage-origins/<id>`
+or an `edit#` link), or the bare id (`colombia-huila`). Unpublished or missing
+entries are skipped. When the block lists origins, the unknown-location message
+names only those origins.
+
+An **empty** block shows every published origin from the index, ordered by
+`displayOrder`.
 
 ## Data (author-editable, one place only)
 
@@ -26,7 +39,8 @@ content, edited in the form editor:
 Schemas: `/.da/forms/schemas/living-wage-origin` and `living-wage-settings`.
 
 - The file name is the origin `id` (e.g. `colombia-huila`).
-- `displayOrder`: lowest first (10, 20, …), then country.
+- `displayOrder`: used only by empty blocks (lowest first, then country);
+  blocks that list origins use the listed order.
 - `premiumPct`: leave empty to calculate it from the price paid and the market reference.
 - Tick **Verified figure** once a real GLWC benchmark is entered; this removes
   the "Approximate — pending verified figure" tag.
@@ -35,7 +49,8 @@ Schemas: `/.da/forms/schemas/living-wage-origin` and `living-wage-settings`.
 
 How it's read:
 
-1. The `living-wage-origins` index (`helix-query.yaml`) lists the published
+1. A block that lists origins reads just those entries. An empty block reads
+   the `living-wage-origins` index (`helix-query.yaml`), which lists the published
    entries at `https://main--frescopa--chis-adobe.aem.<page|live>/living-wage-origins-index.json`.
    The index is built from **published** pages only.
 2. Each entry and the settings entry are fetched in parallel from
@@ -66,7 +81,9 @@ toToolResult(dataset, 'dak lak');               // found / not-found result
 await getLivingWage('Sidama', { env: 'live' }); // both in one call
 ```
 
-Options: `{ org, site, env: 'preview' | 'live', dataUrl, fetch }`. `dataUrl`
+Options: `{ org, site, env: 'preview' | 'live', paths, dataUrl, fetch }`.
+`paths` lists the origin entries to include (any reference form above, see
+`toEntryPath`); without it every origin in the index is included. `dataUrl`
 reads one JSON file in the canonical shape `{ meta, locations, fallback }`
 instead of the entries.
 
@@ -75,7 +92,8 @@ and id: "dak lak", "sid" and "cerrado" all match.
 
 ## LLM app (widget)
 
-- Widget page: `/widgets/living-wage` (only an empty `Living Wage` block, `noindex`).
+- Widget page: `/widgets/living-wage` (only a `Living Wage` block listing the
+  origins, `noindex`).
   Never link to it from site pages: links containing `/widgets/` become the
   code-based `widget` block.
 - `decorate(block, bridge)` reads the requested origin from

@@ -53,7 +53,8 @@ export function resolveSource(options = {}) {
     ? options.env
     : resolveEnv(options.hostname ?? codeHostname());
   const siteHost = `https://main--${site}--${org}.aem.${env === 'preview' ? 'page' : 'live'}`;
-  const entryUrl = (id) => `${DELIVERY_BASE}/${env}/${org}/${site}/${ENTRIES_FOLDER}/${encodeURIComponent(id)}`;
+  const entryPathUrl = (path) => `${DELIVERY_BASE}/${env}/${org}/${site}${path}`;
+  const entryUrl = (id) => entryPathUrl(`/${ENTRIES_FOLDER}/${encodeURIComponent(id)}`);
   return {
     org,
     site,
@@ -61,6 +62,7 @@ export function resolveSource(options = {}) {
     siteHost,
     indexUrl: `${siteHost}${INDEX_PATH}`,
     entryUrl,
+    entryPathUrl,
     settingsUrl: entryUrl(SETTINGS_ID),
     widgetPageUrl: `${siteHost}${WIDGET_PATH}`,
   };
@@ -149,6 +151,7 @@ export function normalizeLocation(json, id) {
 function listCountries(locations) {
   const countries = [...new Set(locations.map((l) => l.country).filter(Boolean))];
   if (countries.length <= 1) return countries.join('');
+  if (countries.length === 2) return countries.join(' or ');
   return `${countries.slice(0, -1).join(', ')}, or ${countries[countries.length - 1]}`;
 }
 
@@ -158,6 +161,47 @@ export function buildFallbackMessage(locations = []) {
   return list
     ? `We don't source coffee from that location yet. Try one of our origins: ${list}.`
     : "We don't source coffee from that location yet.";
+}
+
+/**
+ * Turns an authored reference to an origin entry into a site path such as
+ * `/living-wage-origins/colombia-huila`. Accepts site URLs (aem.page / aem.live
+ * / localhost), relative paths, Document Authoring URLs (da.live edit or form
+ * links, admin.da.live source URLs), delivery service URLs, and a bare id.
+ * @param {string} ref
+ * @returns {string} the path, or '' when the reference isn't usable
+ */
+export function toEntryPath(ref) {
+  let value = String(ref ?? '').trim();
+  if (!value) return '';
+  let path;
+  try {
+    const url = new URL(value, 'https://placeholder.invalid');
+    const host = url.hostname;
+    if (/(^|\.)da\.live$/.test(host) && url.hash.startsWith('#/')) {
+      // https://da.live/edit#/org/site/path, https://da.live/form#/org/site/path
+      path = url.hash.slice(1).split('/').slice(3).join('/');
+    } else if (host === 'admin.da.live') {
+      // https://admin.da.live/source/org/site/path.html
+      path = url.pathname.split('/').slice(4).join('/');
+    } else if (host === new URL(DELIVERY_BASE).hostname) {
+      // https://da-sc.adobeaem.workers.dev/<env>/org/site/path
+      path = url.pathname.split('/').slice(4).join('/');
+    } else if (host === 'placeholder.invalid' && !value.startsWith('/') && !value.includes('/')) {
+      // bare id, e.g. "colombia-huila"
+      path = `${ENTRIES_FOLDER}/${value}`;
+    } else {
+      path = url.pathname;
+    }
+    value = decodeURIComponent(path);
+  } catch (e) {
+    return '';
+  }
+  const segments = value.split('/').filter(Boolean);
+  if (!segments.length || segments.some((seg) => seg === '..' || seg === '.')) return '';
+  segments[segments.length - 1] = segments[segments.length - 1]
+    .replace(/(\.plain)?\.(html|json|md)$/i, '');
+  return `/${segments.join('/')}`;
 }
 
 function sortLocations(locations) {
@@ -173,12 +217,15 @@ function sortLocations(locations) {
  * Normalizes a dataset in the canonical shape `{ meta, locations, fallback }`
  * (or entries plus settings) so the rest of the code can rely on it.
  */
-export function normalizeDataset({ meta = {}, locations = [], fallback = {} } = {}) {
+export function normalizeDataset({
+  meta = {}, locations = [], fallback = {}, keepOrder = false,
+} = {}) {
   // normalizeLocation is idempotent, so already-normalized locations pass through
-  const locs = sortLocations(locations
+  const normalized = locations
     .filter(Boolean)
     .map((l) => normalizeLocation(l, l.id))
-    .filter((l) => l.id && l.country));
+    .filter((l) => l.id && l.country);
+  const locs = keepOrder ? normalized : sortLocations(normalized);
   const m = unwrap(meta);
   return {
     meta: {
@@ -215,9 +262,12 @@ const idFromPath = (path) => {
 const cache = new Map();
 
 /**
- * Loads the dataset from the index plus every entry (in parallel).
+ * Loads the dataset: the settings entry plus either the referenced origin
+ * entries (`paths`) or every origin in the index, fetched in parallel.
  * @param {{org?: string, site?: string, env?: 'preview'|'live', hostname?: string,
- *   dataUrl?: string, fetch?: Function, noCache?: boolean}} [options]
+ *   paths?: string[], dataUrl?: string, fetch?: Function, noCache?: boolean}} [options]
+ *   `paths` lists the origin entries to include (see toEntryPath), in display
+ *   order; without it every published origin in the index is included.
  *   `dataUrl` reads a JSON file in the canonical shape instead of the entries.
  * @returns {Promise<{meta: object, locations: object[], fallback: object}>}
  */
@@ -225,12 +275,36 @@ export async function loadDataset(options = {}) {
   // eslint-disable-next-line no-undef
   const fetchFn = options.fetch || globalThis.fetch.bind(globalThis);
   const source = resolveSource(options);
-  const key = options.dataUrl || `${source.org}/${source.site}/${source.env}`;
+  const paths = [...new Set((options.paths || []).map(toEntryPath).filter(Boolean))]
+    .filter((path) => idFromPath(path) !== SETTINGS_ID);
+  const key = options.dataUrl
+    || `${source.org}/${source.site}/${source.env}${paths.length ? `:${paths.join(',')}` : ''}`;
   if (!options.noCache && cache.has(key)) return cache.get(key);
 
   const promise = (async () => {
     if (options.dataUrl) {
       return normalizeDataset(await fetchJson(fetchFn, options.dataUrl));
+    }
+    if (paths.length) {
+      const [settings, ...entries] = await Promise.all([
+        fetchJson(fetchFn, source.settingsUrl).catch(() => ({})),
+        ...paths.map((path) => fetchJson(fetchFn, source.entryPathUrl(path))
+          .then((json) => normalizeLocation(json, idFromPath(path)))
+          .catch(() => {
+            // eslint-disable-next-line no-console
+            console.warn(`[living-wage] origin entry not found or not published: ${path}`);
+            return null;
+          })),
+      ]);
+      const locations = entries.filter(Boolean);
+      if (!locations.length) throw new Error('None of the referenced origin entries could be loaded');
+      return normalizeDataset({
+        meta: unwrap(settings),
+        locations,
+        keepOrder: true,
+        // the authored message names every origin, so list only the referenced ones
+        fallback: { unknownLocationMessage: buildFallbackMessage(locations) },
+      });
     }
     const index = await fetchJson(fetchFn, `${source.indexUrl}?limit=1000`);
     const ids = (index.data || [])
