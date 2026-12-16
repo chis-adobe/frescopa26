@@ -238,7 +238,7 @@ function footnote(meta, locations) {
 /**
  * Builds the explorer UI inside `block`.
  * @param {Element} block
- * @param {object} [options] `{ location, bridge, org, site, env, dataUrl }`
+ * @param {object} [options] `{ bridge, paths, org, site, env, dataUrl }`
  * @returns {Promise<{ select: Function, search: Function, dataset: object }>}
  */
 export async function render(block, options = {}) {
@@ -575,6 +575,26 @@ export function connectBridge(block, bridge, explorer) {
 /* Block entry point                                                   */
 /* ------------------------------------------------------------------ */
 
+/**
+ * The origin references authored in the block: one per row (a link, or the
+ * path or id as text). Multiple links in a row each count.
+ * @param {Element} block
+ * @returns {string[]}
+ */
+export function readOriginRefs(block) {
+  const refs = [];
+  [...block.children].forEach((row) => {
+    const links = [...row.querySelectorAll('a[href]')];
+    if (links.length) {
+      links.forEach((a) => refs.push(a.getAttribute('href')));
+      return;
+    }
+    const text = row.textContent.trim();
+    if (text) text.split(/[\s,]+/).filter(Boolean).forEach((t) => refs.push(t));
+  });
+  return refs;
+}
+
 const api = {
   render: (target, options = {}) => render(target, options),
   getData: (options = {}) => loadDataset(options),
@@ -590,7 +610,9 @@ export default async function decorate(block, bridge) {
   const isFirst = !document.querySelector('.living-wage[data-living-wage-ready]');
   block.dataset.livingWageReady = 'true';
 
-  const explorer = await render(block, { bridge });
+  // authored origin references; an empty block lists every published origin
+  const refs = readOriginRefs(block);
+  const explorer = await render(block, { bridge, ...(refs.length ? { paths: refs } : {}) });
   if (!explorer.dataset) return;
 
   if (bridge) {

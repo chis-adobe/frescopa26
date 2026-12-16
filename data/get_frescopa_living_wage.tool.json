@@ -26,7 +26,7 @@
     "resolver": {
       "module": "https://main--frescopa--chis-adobe.aem.live/blocks/living-wage/living-wage-data.js",
       "function": "getLivingWage(location, { env })",
-      "notes": "DOM-free ES module; runs in browsers and Node 18+. loadDataset() + toToolResult(dataset, location) give the same result."
+      "notes": "DOM-free ES module; runs in browsers and Node 18+. loadDataset() + toToolResult(dataset, location) give the same result. Pass { paths: [...] } to limit the result to the origins a widget page lists; by default every origin in the index is included."
     },
     "widget": {
       "page": "https://main--frescopa--chis-adobe.aem.live/widgets/living-wage",
