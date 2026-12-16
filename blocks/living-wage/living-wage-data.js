@@ -4,12 +4,12 @@
  * DOM-free: runs in browsers and in Node 18+ (global fetch), so an LLM tool
  * backend can import it and return exactly what the widget shows.
  *
- * Data lives only in Document Authoring as structured content entries:
- *   /living-wage-origins/<id>      one `living-wage-origin` document per origin
- *   /living-wage-origins/settings  one `living-wage-settings` document
- * The entries are listed by the `living-wage-origins` index
- * (/living-wage-origins-index.json) and each one is read as JSON from the
- * structured content delivery service. No figures are kept in code.
+ * Origin figures live only in Document Authoring, as one `living-wage-origin`
+ * structured content entry per origin (/living-wage-origins/<id>). A block
+ * lists the entries it shows; an empty block uses every origin in the
+ * `living-wage-origins` index (/living-wage-origins-index.json). Each entry is
+ * read as JSON from the structured content delivery service. The shared
+ * benchmark wording and data status are fixed in META below.
  */
 
 /** The site whose Document Authoring holds the entries. Never derived from the code host. */
@@ -17,10 +17,19 @@ export const DATA_SITE = Object.freeze({ org: 'chis-adobe', site: 'frescopa' });
 
 export const DELIVERY_BASE = 'https://da-sc.adobeaem.workers.dev';
 export const ENTRIES_FOLDER = 'living-wage-origins';
-export const SETTINGS_ID = 'settings';
 export const INDEX_PATH = '/living-wage-origins-index.json';
 export const WIDGET_PATH = '/widgets/living-wage';
 export const BRAND = 'Fréscopa';
+
+/** Shared wording for every origin. Edit here, not in Document Authoring. */
+export const META = Object.freeze({
+  brand: BRAND,
+  benchmarkStandard: 'Anker Methodology / Global Living Wage Coalition (GLWC)',
+  alignedTo: 'ILO living-wage definition (2024)',
+  currency: 'USD',
+  lastUpdated: '2026-12-14',
+  dataStatus: 'DUMMY — replace before publish',
+});
 
 /**
  * Picks the tier from the host serving the code: *.aem.page and localhost read
@@ -63,7 +72,6 @@ export function resolveSource(options = {}) {
     indexUrl: `${siteHost}${INDEX_PATH}`,
     entryUrl,
     entryPathUrl,
-    settingsUrl: entryUrl(SETTINGS_ID),
     widgetPageUrl: `${siteHost}${WIDGET_PATH}`,
   };
 }
@@ -215,7 +223,8 @@ function sortLocations(locations) {
 
 /**
  * Normalizes a dataset in the canonical shape `{ meta, locations, fallback }`
- * (or entries plus settings) so the rest of the code can rely on it.
+ * so the rest of the code can rely on it. `meta` defaults to META, and the
+ * unknown-location message is built from the dataset's own origins.
  */
 export function normalizeDataset({
   meta = {}, locations = [], fallback = {}, keepOrder = false,
@@ -227,19 +236,12 @@ export function normalizeDataset({
     .filter((l) => l.id && l.country);
   const locs = keepOrder ? normalized : sortLocations(normalized);
   const m = unwrap(meta);
+  const pick = (key) => toText(m[key]) || META[key];
   return {
-    meta: {
-      brand: toText(m.brand) || BRAND,
-      benchmarkStandard: toText(m.benchmarkStandard),
-      alignedTo: toText(m.alignedTo),
-      currency: toText(m.currency) || 'USD',
-      dataStatus: toText(m.dataStatus),
-      lastUpdated: toText(m.lastUpdated),
-    },
+    meta: Object.fromEntries(Object.keys(META).map((key) => [key, pick(key)])),
     locations: locs,
     fallback: {
-      unknownLocationMessage: toText(fallback.unknownLocationMessage || m.unknownLocationMessage)
-        || buildFallbackMessage(locs),
+      unknownLocationMessage: toText(fallback.unknownLocationMessage) || buildFallbackMessage(locs),
     },
   };
 }
@@ -262,8 +264,8 @@ const idFromPath = (path) => {
 const cache = new Map();
 
 /**
- * Loads the dataset: the settings entry plus either the referenced origin
- * entries (`paths`) or every origin in the index, fetched in parallel.
+ * Loads the dataset: the referenced origin entries (`paths`), or every origin
+ * in the index, fetched in parallel.
  * @param {{org?: string, site?: string, env?: 'preview'|'live', hostname?: string,
  *   paths?: string[], dataUrl?: string, fetch?: Function, noCache?: boolean}} [options]
  *   `paths` lists the origin entries to include (see toEntryPath), in display
@@ -275,8 +277,7 @@ export async function loadDataset(options = {}) {
   // eslint-disable-next-line no-undef
   const fetchFn = options.fetch || globalThis.fetch.bind(globalThis);
   const source = resolveSource(options);
-  const paths = [...new Set((options.paths || []).map(toEntryPath).filter(Boolean))]
-    .filter((path) => idFromPath(path) !== SETTINGS_ID);
+  const paths = [...new Set((options.paths || []).map(toEntryPath).filter(Boolean))];
   const key = options.dataUrl
     || `${source.org}/${source.site}/${source.env}${paths.length ? `:${paths.join(',')}` : ''}`;
   if (!options.noCache && cache.has(key)) return cache.get(key);
@@ -286,42 +287,26 @@ export async function loadDataset(options = {}) {
       return normalizeDataset(await fetchJson(fetchFn, options.dataUrl));
     }
     if (paths.length) {
-      const [settings, ...entries] = await Promise.all([
-        fetchJson(fetchFn, source.settingsUrl).catch(() => ({})),
-        ...paths.map((path) => fetchJson(fetchFn, source.entryPathUrl(path))
-          .then((json) => normalizeLocation(json, idFromPath(path)))
-          .catch(() => {
-            // eslint-disable-next-line no-console
-            console.warn(`[living-wage] origin entry not found or not published: ${path}`);
-            return null;
-          })),
-      ]);
+      const entries = await Promise.all(paths.map((path) => fetchJson(
+        fetchFn,
+        source.entryPathUrl(path),
+      )
+        .then((json) => normalizeLocation(json, idFromPath(path)))
+        .catch(() => {
+          // eslint-disable-next-line no-console
+          console.warn(`[living-wage] origin entry not found or not published: ${path}`);
+          return null;
+        })));
       const locations = entries.filter(Boolean);
       if (!locations.length) throw new Error('None of the referenced origin entries could be loaded');
-      return normalizeDataset({
-        meta: unwrap(settings),
-        locations,
-        keepOrder: true,
-        // the authored message names every origin, so list only the referenced ones
-        fallback: { unknownLocationMessage: buildFallbackMessage(locations) },
-      });
+      return normalizeDataset({ locations, keepOrder: true });
     }
     const index = await fetchJson(fetchFn, `${source.indexUrl}?limit=1000`);
-    const ids = (index.data || [])
-      .map((row) => idFromPath(row.path))
-      .filter((id) => id && id !== SETTINGS_ID);
-    const [settings, ...entries] = await Promise.all([
-      fetchJson(fetchFn, source.settingsUrl).catch(() => ({})),
-      ...ids.map((id) => fetchJson(fetchFn, source.entryUrl(id))
-        .then((json) => normalizeLocation(json, id))
-        .catch(() => null)),
-    ]);
-    const meta = unwrap(settings);
-    return normalizeDataset({
-      meta,
-      locations: entries.filter(Boolean),
-      fallback: { unknownLocationMessage: meta.unknownLocationMessage },
-    });
+    const ids = (index.data || []).map((row) => idFromPath(row.path)).filter(Boolean);
+    const entries = await Promise.all(ids.map((id) => fetchJson(fetchFn, source.entryUrl(id))
+      .then((json) => normalizeLocation(json, id))
+      .catch(() => null)));
+    return normalizeDataset({ locations: entries.filter(Boolean) });
   })();
 
   cache.set(key, promise);

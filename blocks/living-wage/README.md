@@ -28,15 +28,15 @@ An **empty** block shows every published origin from the index, ordered by
 
 ## Data (author-editable, one place only)
 
-The data lives in Document Authoring (`chis-adobe/frescopa`) as structured
-content, edited in the form editor:
+The origin figures live in Document Authoring (`chis-adobe/frescopa`) as
+structured content, edited in the form editor: one `/living-wage-origins/<id>`
+document per origin (schema `/.da/forms/schemas/living-wage-origin`), holding
+the country, region, display order, living wage, sourcing and benefits.
 
-| Document | Schema | Holds |
-| --- | --- | --- |
-| `/living-wage-origins/<id>` | `living-wage-origin` | One origin: country, region, display order, living wage, sourcing, benefits |
-| `/living-wage-origins/settings` | `living-wage-settings` | Benchmark standard, ILO alignment, currency, last updated, data status, unknown-location message |
-
-Schemas: `/.da/forms/schemas/living-wage-origin` and `living-wage-settings`.
+The wording shared by every origin is fixed in code, in `META` in
+`living-wage-data.js`: the benchmark standard, the ILO alignment, the currency,
+the last-updated date and the data status. The unknown-location message is
+always built from the origins the block shows.
 
 - The file name is the origin `id` (e.g. `colombia-huila`).
 - `displayOrder`: used only by empty blocks (lowest first, then country);
@@ -53,7 +53,7 @@ How it's read:
    the `living-wage-origins` index (`helix-query.yaml`), which lists the published
    entries at `https://main--frescopa--chis-adobe.aem.<page|live>/living-wage-origins-index.json`.
    The index is built from **published** pages only.
-2. Each entry and the settings entry are fetched in parallel from
+2. Each entry is fetched in parallel from
    `https://da-sc.adobeaem.workers.dev/<preview|live>/chis-adobe/frescopa/living-wage-origins/<id>`.
 
 The data site is pinned in `living-wage-data.js` (`DATA_SITE`). The host serving
