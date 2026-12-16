@@ -118,9 +118,8 @@ export function extractOrigin(payload, opts = {}) {
 /* ------------------------------------------------------------------ */
 
 function benchmarkLabel(meta) {
-  const standard = meta.benchmarkStandard || 'Anker Methodology / Global Living Wage Coalition (GLWC)';
-  const authored = meta.alignedTo || 'ILO living-wage definition';
-  const aligned = /^the\s/i.test(authored) ? authored : `the ${authored}`;
+  const standard = meta.benchmarkStandard;
+  const aligned = /^the\s/i.test(meta.alignedTo) ? meta.alignedTo : `the ${meta.alignedTo}`;
   return `${standard} benchmark, aligned to ${aligned}`;
 }
 

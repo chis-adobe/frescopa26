@@ -22,7 +22,6 @@
     "previewIndexUrl": "https://main--frescopa--chis-adobe.aem.page/living-wage-origins-index.json",
     "entryUrl": "https://da-sc.adobeaem.workers.dev/live/chis-adobe/frescopa/living-wage-origins/{id}",
     "previewEntryUrl": "https://da-sc.adobeaem.workers.dev/preview/chis-adobe/frescopa/living-wage-origins/{id}",
-    "settingsUrl": "https://da-sc.adobeaem.workers.dev/live/chis-adobe/frescopa/living-wage-origins/settings",
     "resolver": {
       "module": "https://main--frescopa--chis-adobe.aem.live/blocks/living-wage/living-wage-data.js",
       "function": "getLivingWage(location, { env })",
